@@ -24,4 +24,9 @@ export default function RootLayout({ children }) {
       <body className="min-h-full flex flex-col bg-[#f0ede8]">{children}</body>
     </html>
   );
+}export const metadata = {
+  // lo que ya tengas...
+  icons: {
+    icon: "/favicon.svg",
+  },
 }
