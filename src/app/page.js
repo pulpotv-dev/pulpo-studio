@@ -1,174 +1,390 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
+const copy = {
+  en: {
+    idle: "Every brand has a pulse.",
+    headline1: "We make brands",
+    headline2: "come alive",
+    sub: "Motion & Branding Studio — New site on the way",
+    reel: "Watch reel",
+    contact: "hola@pulpo.tv",
+  },
+  es: {
+    idle: "Cada marca tiene un pulso.",
+    headline1: "Hacemos que las marcas",
+    headline2: "cobren vida",
+    sub: "Motion & Branding Studio — Nuevo sitio en camino",
+    reel: "Ver reel",
+    contact: "hola@pulpo.tv",
+  },
+};
+
+// ─── Particle Canvas ──────────────────────────────────────────────────────────
+function ParticleCanvas({ phase, mousePos }) {
+  const canvasRef = useRef(null);
+  const stateRef = useRef({ particles: [], mouse: { x: 0, y: 0 }, targetCount: 5, phase: "idle" });
+  const rafRef = useRef(null);
+
+  const createParticle = useCallback((w, h, near) => {
+    const x = near ? near.x + (Math.random() - 0.5) * 200 : Math.random() * w;
+    const y = near ? near.y + (Math.random() - 0.5) * 200 : Math.random() * h;
+    return {
+      x, y, vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35,
+      r: Math.random() * 2.2 + 0.6,
+      opacity: Math.random() * 0.28 + 0.07,
+      life: Math.random() * 220 + 120, age: 0,
+    };
+  }, []);
+
+  useEffect(() => { stateRef.current.mouse = mousePos; }, [mousePos]);
+
+  useEffect(() => {
+    stateRef.current.phase = phase;
+    if (phase === "idle")        stateRef.current.targetCount = 5;
+    else if (phase === "waking") stateRef.current.targetCount = 20;
+    else if (phase === "alive")  stateRef.current.targetCount = 50;
+    else if (phase === "wow")    stateRef.current.targetCount = 85;
+  }, [phase]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+    resize();
+    window.addEventListener("resize", resize);
+    stateRef.current.particles = Array.from({ length: 5 }, () => createParticle(canvas.width, canvas.height, null));
+
+    let frame = 0;
+    const draw = () => {
+      const s = stateRef.current;
+      const w = canvas.width; const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (s.particles.length < s.targetCount && frame % 10 === 0)
+        s.particles.push(createParticle(w, h, s.phase !== "idle" ? s.mouse : null));
+      if (s.particles.length > s.targetCount && frame % 25 === 0)
+        s.particles.shift();
+
+      const mx = s.mouse.x; const my = s.mouse.y;
+      const isWow = s.phase === "wow";
+
+      s.particles.forEach((p) => {
+        p.age++;
+        const dx = mx - p.x; const dy = my - p.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const force = isWow ? Math.min(160 / (dist * dist), 0.8) : Math.min(50 / (dist * dist), 0.15);
+        p.vx += (dx / dist) * force; p.vy += (dy / dist) * force;
+        p.vx *= 0.94; p.vy *= 0.94;
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < -20) p.x = w + 20;
+        if (p.x > w + 20) p.x = -20;
+        if (p.y < -20) p.y = h + 20;
+        if (p.y > h + 20) p.y = -20;
+        const lf = p.age / p.life;
+        const fade = lf < 0.1 ? lf / 0.1 : lf > 0.85 ? 1 - (lf - 0.85) / 0.15 : 1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = isWow ? `rgba(15,158,96,${p.opacity * fade})` : `rgba(23,28,40,${p.opacity * fade})`;
+        ctx.fill();
+        if (p.age > p.life) {
+          p.x = Math.random() * w; p.y = Math.random() * h;
+          p.vx = (Math.random() - 0.5) * 0.35; p.vy = (Math.random() - 0.5) * 0.35;
+          p.age = 0; p.life = Math.random() * 220 + 120;
+          p.opacity = Math.random() * 0.28 + 0.07;
+        }
+      });
+      frame++;
+      rafRef.current = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(rafRef.current); window.removeEventListener("resize", resize); };
+  }, [createParticle]);
+
+  return <canvas ref={canvasRef} style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 0 }} />;
+}
+
+// ─── Magnetic Button ──────────────────────────────────────────────────────────
+function MagneticButton({ children, style, onClick, href }) {
+  const ref = useRef(null);
+  const onMove = (e) => {
+    const el = ref.current; if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = (e.clientX - (r.left + r.width / 2)) * 0.22;
+    const dy = (e.clientY - (r.top + r.height / 2)) * 0.22;
+    el.style.transform = `translate(${dx}px,${dy}px)`;
+  };
+  const onLeave = () => { if (ref.current) ref.current.style.transform = "translate(0,0)"; };
+  const p = { ref, onMouseMove: onMove, onMouseLeave: onLeave, style: { ...style, transition: "transform 0.4s cubic-bezier(0.16,1,0.3,1)" } };
+  if (href) return <a href={href} {...p}>{children}</a>;
+  return <button onClick={onClick} {...p}>{children}</button>;
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
 export default function Home() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [phase, setPhase] = useState("idle");
+  const [headlineVisible, setHeadlineVisible] = useState(false);
+  const [ctaVisible, setCtaVisible] = useState(false);
   const [reelOpen, setReelOpen] = useState(false);
+  const [lang, setLang] = useState("en");
+  const [cursor, setCursor] = useState({ x: -200, y: -200 });
+  const [trail, setTrail] = useState([]);
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const [mouse, setMouse] = useState({ x: 0, y: 0 });
+  const trailRef = useRef([]);
+  const hasActivated = useRef(false);
+  const t = copy[lang];
+  const isWow = phase === "wow";
+
+  const handleMouseMove = useCallback((e) => {
+    setCursor({ x: e.clientX, y: e.clientY });
+    trailRef.current = [{ x: e.clientX, y: e.clientY }, ...trailRef.current.slice(0, 7)];
+    setTrail([...trailRef.current]);
+    setMousePos({ x: e.clientX, y: e.clientY });
+    const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+    const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+    setMouse({ x: nx, y: ny });
+
+    if (!hasActivated.current) {
+      hasActivated.current = true;
+      setPhase("waking");
+      setTimeout(() => {
+        setPhase("alive");
+        setHeadlineVisible(true);
+      }, 2000);
+      setTimeout(() => setCtaVisible(true), 3800);
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => window.removeEventListener("mousemove", handleMouseMove);
+  }, [handleMouseMove]);
+
+  const isAlive = phase === "alive" || phase === "wow";
 
   return (
-    <main style={{ fontFamily: "var(--font-outfit)" }}>
+    <main style={{
+      fontFamily: "var(--font-outfit)",
+      background: "#f0ede8",
+      minHeight: "100vh",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "40px",
+      overflow: "hidden",
+      cursor: "none",
+      position: "relative",
+    }}>
 
-      {/* MENU FULLSCREEN */}
-      {menuOpen && (
-        <div style={{
-          position: "fixed", inset: 0, background: "#0f9e60",
-          zIndex: 100, display: "flex", flexDirection: "column",
-          padding: "24px 40px"
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: 17, fontWeight: 500, color: "#f0ede8" }}>Pulpo</span>
-            <button onClick={() => setMenuOpen(false)} style={{
-              background: "none", border: "none", cursor: "pointer",
-              fontSize: 28, color: "#f0ede8", lineHeight: 1
-            }}>✕</button>
-          </div>
-          <nav style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 8 }}>
-            {["Work", "Reel", "About", "Contact"].map((item) => (
-              <a key={item} href={`#${item.toLowerCase()}`}
-                onClick={() => setMenuOpen(false)}
-                style={{
-                  fontFamily: "var(--font-abril)", fontSize: "clamp(56px, 10vw, 96px)",
-                  color: "#f0ede8", textDecoration: "none", lineHeight: 1.1,
-                  transition: "opacity 0.2s"
-                }}
-                onMouseEnter={e => e.target.style.opacity = "0.5"}
-                onMouseLeave={e => e.target.style.opacity = "1"}
-              >{item}</a>
-            ))}
-          </nav>
-          <div style={{ fontSize: 12, color: "rgba(240,237,232,0.5)", letterSpacing: "0.1em" }}>
-            hola@pulpo.tv
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes maskReveal {
+          from { clip-path: inset(0 100% 0 0); opacity: 0; }
+          to   { clip-path: inset(0 0% 0 0);   opacity: 1; }
+        }
+        @keyframes breatheLogo {
+          0%, 100% { transform: scale(1); }
+          50%       { transform: scale(1.06); }
+        }
+        @keyframes ctaFade {
+          from { opacity: 0; transform: translateY(16px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes aliveGlow {
+          0%, 100% { opacity: 1; }
+          50%       { opacity: 0.4; }
+        }
+
+        .logo-breathe { animation: breatheLogo 3.8s ease-in-out infinite; transform-origin: center; }
+
+        .lang-btn {
+          background: none; border: none; cursor: none;
+          font-size: 12px; font-family: var(--font-outfit);
+          letter-spacing: 0.08em; padding: 4px 8px;
+          border-radius: 6px; transition: background 0.15s;
+        }
+        .lang-btn:hover   { background: rgba(23,28,40,0.06); }
+        .lang-btn.active   { color: #171c28; font-weight: 600; }
+        .lang-btn.inactive { color: rgba(23,28,40,0.32); }
+        * { cursor: none !important; }
+
+        .headline-wrap  { overflow: hidden; display: block; }
+        .headline-line  {
+          display: block;
+          animation: maskReveal 1.1s cubic-bezier(0.16,1,0.3,1) forwards;
+          opacity: 0;
+        }
+        .headline-line-1 { animation-delay: 0.1s; }
+        .headline-line-2 { animation-delay: 0.4s; }
+
+        .alive-word {
+          display: inline-block;
+          color: #171c28;
+          transition: color 0.5s ease;
+          animation: aliveGlow 2.4s ease-in-out infinite;
+        }
+        .alive-word.wow {
+          color: #0f9e60 !important;
+          animation: none !important;
+          opacity: 1 !important;
+        }
+
+        .cta-wrap {
+          animation: ctaFade 1s cubic-bezier(0.16,1,0.3,1) forwards;
+          opacity: 0;
+        }
+        .idle-text {
+          font-size: 12px;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: rgba(23,28,40,0.32);
+          font-family: var(--font-outfit);
+          pointer-events: none;
+          transition: opacity 1.2s ease;
+        }
+      `}</style>
+
+      <ParticleCanvas phase={phase} mousePos={mousePos} />
+
+      {/* Cursor */}
+      <div style={{
+        position: "fixed", left: cursor.x, top: cursor.y,
+        width: 10, height: 10, borderRadius: "50%",
+        background: isWow ? "#0f9e60" : "#171c28",
+        transform: "translate(-50%,-50%)",
+        pointerEvents: "none", zIndex: 9999,
+        transition: "background 0.5s ease",
+      }} />
+      {trail.map((pt, i) => (
+        <div key={i} style={{
+          position: "fixed", left: pt.x, top: pt.y,
+          width: Math.max(9 - i, 2), height: Math.max(9 - i, 2),
+          borderRadius: "50%",
+          background: isWow ? "#0f9e60" : "#171c28",
+          opacity: (1 - i / 8) * 0.15,
+          transform: "translate(-50%,-50%)",
+          pointerEvents: "none", zIndex: 9998,
+          transition: "background 0.5s ease",
+        }} />
+      ))}
+
+      {/* Lang toggle */}
+      <div style={{ position: "fixed", top: 24, right: 32, display: "flex", alignItems: "center", gap: 2, zIndex: 200 }}>
+        <button className={`lang-btn ${lang === "en" ? "active" : "inactive"}`} onClick={() => setLang("en")}>EN</button>
+        <span style={{ color: "rgba(23,28,40,0.2)", fontSize: 12 }}>|</span>
+        <button className={`lang-btn ${lang === "es" ? "active" : "inactive"}`} onClick={() => setLang("es")}>ES</button>
+      </div>
+
+      {/* Reel modal */}
+      {reelOpen && (
+        <div onClick={() => setReelOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.92)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <button onClick={() => setReelOpen(false)} style={{ position: "absolute", top: 24, right: 32, background: "none", border: "none", color: "#fff", fontSize: 28 }}>✕</button>
+          <div onClick={e => e.stopPropagation()} style={{ width: "95vw", maxWidth: 1400 }}>
+            <div style={{ position: "relative", paddingBottom: "56.25%", height: 0 }}>
+              <iframe src="https://player.vimeo.com/video/271019210?autoplay=1"
+                style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: "none" }}
+                allow="autoplay; fullscreen" allowFullScreen />
+            </div>
           </div>
         </div>
       )}
-      {reelOpen && (
-  <div onClick={() => setReelOpen(false)} style={{
-    position: "fixed", inset: 0, background: "rgba(0,0,0,0.92)",
-    zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center"
-  }}>
-    <button onClick={() => setReelOpen(false)} style={{
-      position: "absolute", top: 24, right: 32,
-      background: "none", border: "none", color: "#fff",
-      fontSize: 28, cursor: "pointer"
-    }}>✕</button>
-    <div onClick={e => e.stopPropagation()} style={{ width: "95vw", maxWidth: 1400 }}>
-      <div style={{ position: "relative", paddingBottom: "56.25%", height: 0 }}>
-        <iframe
-          src="https://player.vimeo.com/video/271019210?autoplay=1"
-          style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: "none" }}
-          allow="autoplay; fullscreen"
-          allowFullScreen
-        />
-      </div>
-    </div>
-  </div>
-)}
 
-      {/* NAV */}
-      <header style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        padding: "24px 48px", background: "#f0ede8"
+      {/* ── Content ── */}
+      <div style={{
+        display: "flex", flexDirection: "column", alignItems: "center",
+        gap: 32, maxWidth: 520, width: "100%", textAlign: "center",
+        position: "relative", zIndex: 1,
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <svg width="36" height="38" viewBox="0 0 326.26 348.37" xmlns="http://www.w3.org/2000/svg">
-  <path fill="#171c28" d="M307.92,117.44c-4.4-11.44-8.84-19.98-13.13-28.23-.59-1.13-1.18-2.25-1.76-3.36l-.44-.82c-5.5-10.47-10.71-20.35-14.9-35.97l-1.12-4.15c-.71-2.62-1.46-5.42-1.92-7.18-.84-3.14-2.8-11.22-2.99-12.01-1.43-6.19-4.6-8.85-7.41-9.97.06-2.77-1.08-5.4-3.23-7.39-.87-.8-2.29-1.97-4.62-2.86-1.3-.5-3.32-1.16-5.92-1.16-3.6,0-7.22,1.19-11.38,3.76-6.74,4.14-13.57,11.4-18.87,20.02l-.38-.12-.19.39c-.53-.34-1.1-.62-1.68-.84-17.74-6.78-36.44-10.22-55.58-10.22C76.43,17.33,6.49,87.28,6.49,173.25c0,19.55,5.95,43.8,11.85,59.16,4.42,11.49,8.85,20,13.13,28.23.62,1.18,1.23,2.34,1.84,3.5l.35.67c5.51,10.47,10.72,20.36,14.92,35.98l1.05,3.91c.7,2.63,1.5,5.6,1.98,7.42.9,3.39,2.86,11.48,2.99,12.02,1.45,6.26,4.69,8.9,7.5,9.99.31,2.22,1.4,4.28,3.14,5.88.87.8,2.3,1.97,4.62,2.86,1.29.5,3.32,1.16,5.93,1.16,3.6,0,7.21-1.19,11.38-3.76,6.46-3.98,12.82-10.58,18.02-18.69l.51.29.37-.77c.68.49,1.42.9,2.2,1.2,17.73,6.78,36.44,10.21,55.6,10.21,85.97,0,155.91-69.94,155.91-155.91,0-19.56-5.96-43.81-11.86-59.16Z"/>
-</svg>
-          <span style={{ fontSize: 18, fontWeight: 500, color: "#171c28", letterSpacing: "-0.02em" }}>Pulpo</span>
-        </div>
-        <button onClick={() => setMenuOpen(true)} style={{
-          background: "none", border: "none", cursor: "pointer",
-          display: "flex", flexDirection: "column", gap: 5, padding: 4
+
+        {/* Logo */}
+        <div style={{
+          transform: `translate(${mouse.x * -3}px, ${mouse.y * -3}px)`,
+          transition: "transform 1.3s cubic-bezier(0.16,1,0.3,1), opacity 1.2s ease",
+          opacity: phase === "idle" ? 0.5 : 1,
         }}>
-          <span style={{ display: "block", width: 24, height: 1.5, background: "#171c28" }}></span>
-          <span style={{ display: "block", width: 24, height: 1.5, background: "#171c28" }}></span>
-        </button>
-      </header>
-
-      {/* HERO */}
-      <section style={{
-        padding: "40px 48px 80px", background: "#f0ede8",
-        minHeight: "80vh", display: "flex", flexDirection: "column", justifyContent: "flex-end"
-      }}>
-        <p style={{
-          fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase",
-          color: "#0f9e60", marginBottom: 20
-        }}>Motion &amp; Branding Studio</p>
-
-        <h1 style={{
-          fontFamily: "var(--font-abril)",
-          fontSize: "clamp(52px, 8vw, 96px)",
-          lineHeight: 1.0, letterSpacing: "-0.02em",
-          color: "#171c28", marginBottom: 40,
-          maxWidth: 800
-        }}>
-          We make brands<br />
-          <em style={{ color: "#0f9e60", fontStyle: "italic" }}>come alive</em>
-        </h1>
-
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, flexWrap: "wrap" }}>
-          <p style={{ fontSize: 15, color: "rgba(23,28,40,0.5)", maxWidth: 320, lineHeight: 1.7 }}>
-            Animated identities, motion graphics and visual storytelling for brands that move.
-          </p>
-          <div style={{ display: "flex", gap: 12 }}>
-            <a href="#" onClick={(e) => { e.preventDefault(); setReelOpen(true); }} style={{
-              fontSize: 13, fontWeight: 500, padding: "12px 28px",
-              borderRadius: 100, background: "#171c28", color: "#f0ede8",
-              textDecoration: "none"
-            }}>Watch reel</a>
-            <a href="#work" style={{
-              fontSize: 13, padding: "12px 28px", borderRadius: 100,
-              border: "1px solid rgba(23,28,40,0.2)", color: "#171c28",
-              textDecoration: "none"
-            }}>See work</a>
+          <div className="logo-breathe">
+            <svg width="92" height="99" viewBox="-20 -30 366 410" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#0f9e60" d="M307.92,117.44c-10.31-27.38-22.17-39.06-30.23-68.38-.88-3.28-2.33-8.6-3.04-11.33-2.33-8.41-3.4-19.89-10.4-21.98-.06-7-6.46-11.18-13.77-11.41-12.92.94-22.49,11.99-30.25,23.78l-.38-.12-.19.39C73.8-27.7-49.27,135.72,33.31,264.14c6.06,11.22,12.43,24.33,16.31,40.56,3.59,9.81,3.52,26.14,12.47,29.43,8.68,22.36,34.83,2.43,43.09-12.55l.51.29.37-.77c124.38,53.54,255.52-80.45,201.85-203.66ZM216.23,72.85c.14-19.88,13.3-57.57,36.04-59.26,6.85,1.52-1.17,6.02-2.04,8.96-22.82,50,24,100.33,18.63,151.05h0c-5.01,56.88-76.69,84.12-118.5,45.5v-.02c-.23-.14-.23-.46-.15-.66.03-.04.04-.06.06-.08h0c.04-.09.19-.17.26-.2,38.01,11.44,64.58-28.27,68.38-61.68,5.36-27.51-3.03-55.6-2.69-83.61h0ZM126.05,173.95c.87-48.91,73.55-48.91,74.42,0-.88,48.9-73.55,48.89-74.42,0ZM69.49,322.05c-3.24,5.93-5.4,4.52-6.57-1.77-1.78-7.43-3.66-14.48-5.66-21.82-5.12-20.96-16.71-38.48-25.75-57.94C4.03,183.77,12.73,115.25,57.32,70.66,96.97,29.15,161.51,14.89,214.9,36.02c-6.71,16.96-9.81,35.24-7.58,53.88,3.25,24.43,6.6,49.93.37,74.21-.08.35-.45.47-.76.39-14.23-58.63-87.81-82.29-132.56-40.95-19.79,17.58-29.13,44.85-25.86,70.94,3.59,40.56,36.16,84.87,20.97,127.56h0ZM110.12,272.08c-.06,22.86-9.07,49.07-29.19,61.4-1.44.75-2.88,1.36-4.5,1.52-1.51.22-6.06-.73-5.23-2.82,34.12-46.27-20.05-106.23-13.8-157.41h0c4.99-56.95,77.31-84.39,118.71-45.16,0,.05,0,.11,0,.16,0,.05,0,.07-.02.09-.05.19-.2.31-.36.37-15.61-4.55-33.42-.37-44.83,11.4-30.27,26.8-26.26,81.57-20.77,130.45h0ZM305.68,215.03c-20.98,82.33-115.24,130.52-194.19,98.87,17.01-38.99.12-72.1,4.34-112.32.74-5.37,1.23-11.36,3.02-16.2.25-.11.54-.05.7.17.45,1.41.75,2.87,1.24,4.3,11.48,40.46,56.7,66.16,97.29,54.75,31.91-7.91,56.93-37.03,59.78-69.81,5.68-48.74-37.25-97.33-21.67-145.74,6-12.55,7.18,1.73,8.8,7.22,1.14,3.99,2.8,11.03,4.01,15.12,5.03,20.68,16.75,38.64,25.65,57.72,15.15,32.72,21.08,71.2,11.03,105.92h0Z"/>
+            </svg>
           </div>
         </div>
-      </section>
 
-      {/* WORK */}
-      <section id="work" style={{ padding: "64px 48px", background: "#f0ede8" }}>
-        <p style={{
-          fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase",
-          color: "rgba(23,28,40,0.35)", marginBottom: 24
-        }}>Selected work</p>
-        <div style={{
-          display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))",
-          gap: 12
-        }}>
-          {[
-            { name: "Seguro Canguro", type: "Animation · Character design", col: 2, bg: "#c8d8e8" },
-            { name: "Vamos Colombia", type: "Motion graphics", col: 1, bg: "#d4c8e0" },
-            { name: "Primera Fila", type: "Branding · Motion", col: 1, bg: "#c8ddd0" },
-            { name: "5 Minutitos Más", type: "Title sequence", col: 1, bg: "#ddd0c0" },
-          ].map((item) => (
-            <div key={item.name} style={{
-              gridColumn: `span ${item.col}`,
-              background: item.bg, borderRadius: 10,
-              aspectRatio: "16/10", position: "relative",
-              cursor: "pointer", overflow: "hidden"
-            }}>
-              <div style={{
-                position: "absolute", bottom: 0, left: 0, right: 0,
-                padding: "16px 20px",
-                background: "linear-gradient(transparent, rgba(0,0,0,0.5))"
-              }}>
-                <p style={{ fontSize: 13, fontWeight: 500, color: "#fff", margin: 0 }}>{item.name}</p>
-                <p style={{ fontSize: 11, color: "rgba(255,255,255,0.6)", margin: 0 }}>{item.type}</p>
-              </div>
-            </div>
-          ))}
+        {/* Idle text — absolutely positioned below logo, fades out */}
+        <div className="idle-text" style={{ opacity: isAlive ? 0 : 1, height: isAlive ? 0 : "auto", overflow: "hidden", transition: "opacity 1.2s ease" }}>
+          {t.idle}
         </div>
-      </section>
 
-      {/* FOOTER */}
-      <footer style={{
-        padding: "32px 48px", background: "#f0ede8",
-        borderTop: "1px solid rgba(23,28,40,0.08)",
-        display: "flex", justifyContent: "space-between", alignItems: "center"
-      }}>
-        <span style={{ fontSize: 13, color: "rgba(23,28,40,0.4)" }}>© 2026 Pulpo Studio</span>
-        <span style={{ fontSize: 13, color: "rgba(23,28,40,0.4)" }}>hola@pulpo.tv</span>
-      </footer>
+        {/* Headline — rendered once, never unmounted */}
+        <div
+          key={lang}
+          style={{
+            transform: `translate(${mouse.x * -20}px, ${mouse.y * -20}px)`,
+            transition: "transform 0.5s cubic-bezier(0.16,1,0.3,1)",
+            visibility: headlineVisible ? "visible" : "hidden",
+            height: headlineVisible ? "auto" : 0,
+            overflow: "hidden",
+          }}
+        >
+          <h1 style={{
+            fontFamily: "var(--font-abril)",
+            fontSize: "clamp(36px, 6vw, 56px)",
+            lineHeight: 1.1,
+            color: "#171c28",
+            margin: 0,
+          }}>
+            <span className="headline-wrap">
+              <span className="headline-line headline-line-1">{t.headline1}</span>
+            </span>
+            <span className="headline-wrap">
+              <span
+                className={`headline-line headline-line-2 alive-word${isWow ? " wow" : ""}`}
+                onMouseEnter={() => setPhase("wow")}
+                onMouseLeave={() => setPhase("alive")}
+              >
+                {t.headline2}
+              </span>
+            </span>
+          </h1>
+        </div>
 
+        {/* Subtitle */}
+        {isAlive && (
+          <p style={{
+            fontSize: 13,
+            color: "rgba(23,28,40,0.45)",
+            margin: 0,
+            letterSpacing: "0.02em",
+            transform: `translate(${mouse.x * -8}px, ${mouse.y * -8}px)`,
+            transition: "transform 0.8s cubic-bezier(0.16,1,0.3,1)",
+            animation: "fadeIn 1s ease forwards",
+            animationDelay: "0.6s",
+            opacity: 0,
+          }}>
+            {t.sub}
+          </p>
+        )}
+
+        {/* CTAs */}
+        {ctaVisible && (
+          <div className="cta-wrap" style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
+            <MagneticButton
+              onClick={() => setReelOpen(true)}
+              style={{ fontSize: 13, fontWeight: 500, padding: "12px 28px", borderRadius: 100, background: "#171c28", color: "#f0ede8", border: "none" }}
+            >
+              {t.reel}
+            </MagneticButton>
+            <MagneticButton
+              href="mailto:hola@pulpo.tv"
+              style={{ fontSize: 13, padding: "12px 28px", borderRadius: 100, border: "1px solid rgba(23,28,40,0.2)", color: "#171c28", textDecoration: "none", display: "inline-block" }}
+            >
+              {t.contact}
+            </MagneticButton>
+          </div>
+        )}
+
+      </div>
     </main>
   );
 }
