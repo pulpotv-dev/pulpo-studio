@@ -16,6 +16,9 @@ const outfit = Outfit({
 export const metadata = {
   title: "Pulpo Studio — Motion & Branding Studio",
   description: "We make brands come alive. Animated identities and motion graphics.",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
 export default function RootLayout({ children }) {
@@ -24,9 +27,4 @@ export default function RootLayout({ children }) {
       <body className="min-h-full flex flex-col bg-[#f0ede8]">{children}</body>
     </html>
   );
-}export const metadata = {
-  // lo que ya tengas...
-  icons: {
-    icon: "/favicon.svg",
-  },
 }

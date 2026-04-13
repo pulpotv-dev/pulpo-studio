@@ -8,7 +8,7 @@ const copy = {
     headline2: "come alive",
     sub: "Motion & Branding Studio — New site on the way",
     reel: "Watch reel",
-    contact: "hola@pulpo.tv",
+    cta: "Start a project",
   },
   es: {
     idle: "Cada marca tiene un pulso.",
@@ -16,7 +16,7 @@ const copy = {
     headline2: "cobren vida",
     sub: "Motion & Branding Studio — Nuevo sitio en camino",
     reel: "Ver reel",
-    contact: "hola@pulpo.tv",
+    cta: "Iniciar proyecto",
   },
 };
 
@@ -44,7 +44,7 @@ function ParticleCanvas({ phase, mousePos }) {
     if (phase === "idle")        stateRef.current.targetCount = 5;
     else if (phase === "waking") stateRef.current.targetCount = 20;
     else if (phase === "alive")  stateRef.current.targetCount = 50;
-    else if (phase === "wow")    stateRef.current.targetCount = 85;
+    else if (phase === "wow")    stateRef.current.targetCount = 120;
   }, [phase]);
 
   useEffect(() => {
@@ -61,9 +61,9 @@ function ParticleCanvas({ phase, mousePos }) {
       const s = stateRef.current;
       const w = canvas.width; const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
-      if (s.particles.length < s.targetCount && frame % 10 === 0)
+      if (s.particles.length < s.targetCount && frame % 6 === 0)
         s.particles.push(createParticle(w, h, s.phase !== "idle" ? s.mouse : null));
-      if (s.particles.length > s.targetCount && frame % 25 === 0)
+      if (s.particles.length > s.targetCount && frame % 20 === 0)
         s.particles.shift();
 
       const mx = s.mouse.x; const my = s.mouse.y;
@@ -73,9 +73,13 @@ function ParticleCanvas({ phase, mousePos }) {
         p.age++;
         const dx = mx - p.x; const dy = my - p.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const force = isWow ? Math.min(160 / (dist * dist), 0.8) : Math.min(50 / (dist * dist), 0.15);
+        // wow: much stronger convergence force
+        const force = isWow
+          ? Math.min(400 / (dist * dist), 2.5)
+          : Math.min(50 / (dist * dist), 0.15);
         p.vx += (dx / dist) * force; p.vy += (dy / dist) * force;
-        p.vx *= 0.94; p.vy *= 0.94;
+        p.vx *= isWow ? 0.88 : 0.94;
+        p.vy *= isWow ? 0.88 : 0.94;
         p.x += p.vx; p.y += p.vy;
         if (p.x < -20) p.x = w + 20;
         if (p.x > w + 20) p.x = -20;
@@ -83,9 +87,12 @@ function ParticleCanvas({ phase, mousePos }) {
         if (p.y > h + 20) p.y = -20;
         const lf = p.age / p.life;
         const fade = lf < 0.1 ? lf / 0.1 : lf > 0.85 ? 1 - (lf - 0.85) / 0.15 : 1;
+        const r = isWow ? p.r * 1.4 : p.r;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = isWow ? `rgba(15,158,96,${p.opacity * fade})` : `rgba(23,28,40,${p.opacity * fade})`;
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = isWow
+          ? `rgba(15,158,96,${p.opacity * fade * 1.4})`
+          : `rgba(23,28,40,${p.opacity * fade})`;
         ctx.fill();
         if (p.age > p.life) {
           p.x = Math.random() * w; p.y = Math.random() * h;
@@ -104,9 +111,57 @@ function ParticleCanvas({ phase, mousePos }) {
   return <canvas ref={canvasRef} style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 0 }} />;
 }
 
+// ─── Logo with inertia ────────────────────────────────────────────────────────
+function InertiaLogo({ mouse, phase, isWow }) {
+  const posRef = useRef({ x: 0, y: 0 });
+  const velRef = useRef({ x: 0, y: 0 });
+  const rafRef = useRef(null);
+  const elRef = useRef(null);
+
+  useEffect(() => {
+    const targetX = mouse.x * -3;
+    const targetY = mouse.y * -3;
+    const animate = () => {
+      const stiffness = 0.06;
+      const damping = 0.75;
+      velRef.current.x = velRef.current.x * damping + (targetX - posRef.current.x) * stiffness;
+      velRef.current.y = velRef.current.y * damping + (targetY - posRef.current.y) * stiffness;
+      posRef.current.x += velRef.current.x;
+      posRef.current.y += velRef.current.y;
+      if (elRef.current) {
+        elRef.current.style.transform = `translate(${posRef.current.x}px, ${posRef.current.y}px) scale(${isWow ? 1.08 : 1})`;
+      }
+      rafRef.current = requestAnimationFrame(animate);
+    };
+    animate();
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [mouse, isWow]);
+
+  return (
+    <div
+      ref={elRef}
+      style={{
+        opacity: phase === "idle" ? 0.5 : 1,
+        transition: "opacity 1.2s ease, transform 0.5s cubic-bezier(0.16,1,0.3,1)",
+        willChange: "transform",
+      }}
+    >
+      <svg width="92" height="99" viewBox="-20 -30 366 410" xmlns="http://www.w3.org/2000/svg"
+        style={{
+          filter: isWow ? "drop-shadow(0 0 18px rgba(15,158,96,0.55))" : "none",
+          transition: "filter 0.5s ease",
+        }}
+      >
+        <path fill="#0f9e60" d="M307.92,117.44c-10.31-27.38-22.17-39.06-30.23-68.38-.88-3.28-2.33-8.6-3.04-11.33-2.33-8.41-3.4-19.89-10.4-21.98-.06-7-6.46-11.18-13.77-11.41-12.92.94-22.49,11.99-30.25,23.78l-.38-.12-.19.39C73.8-27.7-49.27,135.72,33.31,264.14c6.06,11.22,12.43,24.33,16.31,40.56,3.59,9.81,3.52,26.14,12.47,29.43,8.68,22.36,34.83,2.43,43.09-12.55l.51.29.37-.77c124.38,53.54,255.52-80.45,201.85-203.66ZM216.23,72.85c.14-19.88,13.3-57.57,36.04-59.26,6.85,1.52-1.17,6.02-2.04,8.96-22.82,50,24,100.33,18.63,151.05h0c-5.01,56.88-76.69,84.12-118.5,45.5v-.02c-.23-.14-.23-.46-.15-.66.03-.04.04-.06.06-.08h0c.04-.09.19-.17.26-.2,38.01,11.44,64.58-28.27,68.38-61.68,5.36-27.51-3.03-55.6-2.69-83.61h0ZM126.05,173.95c.87-48.91,73.55-48.91,74.42,0-.88,48.9-73.55,48.89-74.42,0ZM69.49,322.05c-3.24,5.93-5.4,4.52-6.57-1.77-1.78-7.43-3.66-14.48-5.66-21.82-5.12-20.96-16.71-38.48-25.75-57.94C4.03,183.77,12.73,115.25,57.32,70.66,96.97,29.15,161.51,14.89,214.9,36.02c-6.71,16.96-9.81,35.24-7.58,53.88,3.25,24.43,6.6,49.93.37,74.21-.08.35-.45.47-.76.39-14.23-58.63-87.81-82.29-132.56-40.95-19.79,17.58-29.13,44.85-25.86,70.94,3.59,40.56,36.16,84.87,20.97,127.56h0ZM110.12,272.08c-.06,22.86-9.07,49.07-29.19,61.4-1.44.75-2.88,1.36-4.5,1.52-1.51.22-6.06-.73-5.23-2.82,34.12-46.27-20.05-106.23-13.8-157.41h0c4.99-56.95,77.31-84.39,118.71-45.16,0,.05,0,.11,0,.16,0,.05,0,.07-.02.09-.05.19-.2.31-.36.37-15.61-4.55-33.42-.37-44.83,11.4-30.27,26.8-26.26,81.57-20.77,130.45h0ZM305.68,215.03c-20.98,82.33-115.24,130.52-194.19,98.87,17.01-38.99.12-72.1,4.34-112.32.74-5.37,1.23-11.36,3.02-16.2.25-.11.54-.05.7.17.45,1.41.75,2.87,1.24,4.3,11.48,40.46,56.7,66.16,97.29,54.75,31.91-7.91,56.93-37.03,59.78-69.81,5.68-48.74-37.25-97.33-21.67-145.74,6-12.55,7.18,1.73,8.8,7.22,1.14,3.99,2.8,11.03,4.01,15.12,5.03,20.68,16.75,38.64,25.65,57.72,15.15,32.72,21.08,71.2,11.03,105.92h0Z"/>
+      </svg>
+    </div>
+  );
+}
+
 // ─── Magnetic Button ──────────────────────────────────────────────────────────
-function MagneticButton({ children, style, onClick, href }) {
+function MagneticButton({ children, style, onClick, href, glow }) {
   const ref = useRef(null);
+  const [hovered, setHovered] = useState(false);
   const onMove = (e) => {
     const el = ref.current; if (!el) return;
     const r = el.getBoundingClientRect();
@@ -114,8 +169,18 @@ function MagneticButton({ children, style, onClick, href }) {
     const dy = (e.clientY - (r.top + r.height / 2)) * 0.22;
     el.style.transform = `translate(${dx}px,${dy}px)`;
   };
-  const onLeave = () => { if (ref.current) ref.current.style.transform = "translate(0,0)"; };
-  const p = { ref, onMouseMove: onMove, onMouseLeave: onLeave, style: { ...style, transition: "transform 0.4s cubic-bezier(0.16,1,0.3,1)" } };
+  const onLeave = () => {
+    if (ref.current) ref.current.style.transform = "translate(0,0)";
+    setHovered(false);
+  };
+  const glowStyle = glow && hovered ? { boxShadow: "0 0 24px rgba(15,158,96,0.45)" } : {};
+  const p = {
+    ref,
+    onMouseMove: onMove,
+    onMouseEnter: () => setHovered(true),
+    onMouseLeave: onLeave,
+    style: { ...style, ...glowStyle, transition: "transform 0.4s cubic-bezier(0.16,1,0.3,1), box-shadow 0.3s ease" },
+  };
   if (href) return <a href={href} {...p}>{children}</a>;
   return <button onClick={onClick} {...p}>{children}</button>;
 }
@@ -131,10 +196,12 @@ export default function Home() {
   const [trail, setTrail] = useState([]);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [mouse, setMouse] = useState({ x: 0, y: 0 });
+  const [copied, setCopied] = useState(false);
   const trailRef = useRef([]);
   const hasActivated = useRef(false);
   const t = copy[lang];
   const isWow = phase === "wow";
+  const isAlive = phase === "alive" || phase === "wow";
 
   const handleMouseMove = useCallback((e) => {
     setCursor({ x: e.clientX, y: e.clientY });
@@ -144,14 +211,10 @@ export default function Home() {
     const nx = (e.clientX / window.innerWidth - 0.5) * 2;
     const ny = (e.clientY / window.innerHeight - 0.5) * 2;
     setMouse({ x: nx, y: ny });
-
     if (!hasActivated.current) {
       hasActivated.current = true;
       setPhase("waking");
-      setTimeout(() => {
-        setPhase("alive");
-        setHeadlineVisible(true);
-      }, 2000);
+      setTimeout(() => { setPhase("alive"); setHeadlineVisible(true); }, 2000);
       setTimeout(() => setCtaVisible(true), 3800);
     }
   }, []);
@@ -161,7 +224,11 @@ export default function Home() {
     return () => window.removeEventListener("mousemove", handleMouseMove);
   }, [handleMouseMove]);
 
-  const isAlive = phase === "alive" || phase === "wow";
+  const handleCopy = () => {
+    navigator.clipboard.writeText("hola@pulpo.tv");
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <main style={{
@@ -176,6 +243,7 @@ export default function Home() {
       overflow: "hidden",
       cursor: "none",
       position: "relative",
+
     }}>
 
       <style>{`
@@ -195,6 +263,11 @@ export default function Home() {
         @keyframes aliveGlow {
           0%, 100% { opacity: 1; }
           50%       { opacity: 0.4; }
+        }
+        @keyframes glowExpand {
+          0%   { opacity: 0; transform: scale(0.8); }
+          50%  { opacity: 1; }
+          100% { opacity: 0; transform: scale(2.2); }
         }
 
         .logo-breathe { animation: breatheLogo 3.8s ease-in-out infinite; transform-origin: center; }
@@ -222,11 +295,12 @@ export default function Home() {
         .alive-word {
           display: inline-block;
           color: #171c28;
-          transition: color 0.5s ease;
+          transition: color 0.5s ease, text-shadow 0.5s ease;
           animation: aliveGlow 2.4s ease-in-out infinite;
         }
         .alive-word.wow {
           color: #0f9e60 !important;
+          text-shadow: 0 0 40px rgba(15,158,96,0.4);
           animation: none !important;
           opacity: 1 !important;
         }
@@ -244,18 +318,47 @@ export default function Home() {
           pointer-events: none;
           transition: opacity 1.2s ease;
         }
+        .glow-ring {
+          position: fixed;
+          border-radius: 50%;
+          border: 1.5px solid rgba(15,158,96,0.5);
+          pointer-events: none;
+          z-index: 9997;
+          animation: glowExpand 0.8s cubic-bezier(0.16,1,0.3,1) forwards;
+        }
+        .copy-feedback {
+          font-size: 11px;
+          color: #0f9e60;
+          letter-spacing: 0.06em;
+          transition: opacity 0.3s ease;
+          position: absolute;
+          bottom: -20px;
+          left: 50%;
+          transform: translateX(-50%);
+          white-space: nowrap;
+          pointer-events: none;
+        }
       `}</style>
 
       <ParticleCanvas phase={phase} mousePos={mousePos} />
 
+      {/* Glow ring on wow */}
+      {isWow && (
+        <div key={Date.now()} className="glow-ring" style={{
+          width: 120, height: 120,
+          left: mousePos.x - 60, top: mousePos.y - 60,
+        }} />
+      )}
+
       {/* Cursor */}
       <div style={{
         position: "fixed", left: cursor.x, top: cursor.y,
-        width: 10, height: 10, borderRadius: "50%",
+        width: isWow ? 14 : 10, height: isWow ? 14 : 10,
+        borderRadius: "50%",
         background: isWow ? "#0f9e60" : "#171c28",
         transform: "translate(-50%,-50%)",
         pointerEvents: "none", zIndex: 9999,
-        transition: "background 0.5s ease",
+        transition: "background 0.5s ease, width 0.3s ease, height 0.3s ease",
       }} />
       {trail.map((pt, i) => (
         <div key={i} style={{
@@ -263,7 +366,7 @@ export default function Home() {
           width: Math.max(9 - i, 2), height: Math.max(9 - i, 2),
           borderRadius: "50%",
           background: isWow ? "#0f9e60" : "#171c28",
-          opacity: (1 - i / 8) * 0.15,
+          opacity: (1 - i / 8) * (isWow ? 0.3 : 0.15),
           transform: "translate(-50%,-50%)",
           pointerEvents: "none", zIndex: 9998,
           transition: "background 0.5s ease",
@@ -298,25 +401,17 @@ export default function Home() {
         position: "relative", zIndex: 1,
       }}>
 
-        {/* Logo */}
-        <div style={{
-          transform: `translate(${mouse.x * -3}px, ${mouse.y * -3}px)`,
-          transition: "transform 1.3s cubic-bezier(0.16,1,0.3,1), opacity 1.2s ease",
-          opacity: phase === "idle" ? 0.5 : 1,
-        }}>
-          <div className="logo-breathe">
-            <svg width="92" height="99" viewBox="-20 -30 366 410" xmlns="http://www.w3.org/2000/svg">
-              <path fill="#0f9e60" d="M307.92,117.44c-10.31-27.38-22.17-39.06-30.23-68.38-.88-3.28-2.33-8.6-3.04-11.33-2.33-8.41-3.4-19.89-10.4-21.98-.06-7-6.46-11.18-13.77-11.41-12.92.94-22.49,11.99-30.25,23.78l-.38-.12-.19.39C73.8-27.7-49.27,135.72,33.31,264.14c6.06,11.22,12.43,24.33,16.31,40.56,3.59,9.81,3.52,26.14,12.47,29.43,8.68,22.36,34.83,2.43,43.09-12.55l.51.29.37-.77c124.38,53.54,255.52-80.45,201.85-203.66ZM216.23,72.85c.14-19.88,13.3-57.57,36.04-59.26,6.85,1.52-1.17,6.02-2.04,8.96-22.82,50,24,100.33,18.63,151.05h0c-5.01,56.88-76.69,84.12-118.5,45.5v-.02c-.23-.14-.23-.46-.15-.66.03-.04.04-.06.06-.08h0c.04-.09.19-.17.26-.2,38.01,11.44,64.58-28.27,68.38-61.68,5.36-27.51-3.03-55.6-2.69-83.61h0ZM126.05,173.95c.87-48.91,73.55-48.91,74.42,0-.88,48.9-73.55,48.89-74.42,0ZM69.49,322.05c-3.24,5.93-5.4,4.52-6.57-1.77-1.78-7.43-3.66-14.48-5.66-21.82-5.12-20.96-16.71-38.48-25.75-57.94C4.03,183.77,12.73,115.25,57.32,70.66,96.97,29.15,161.51,14.89,214.9,36.02c-6.71,16.96-9.81,35.24-7.58,53.88,3.25,24.43,6.6,49.93.37,74.21-.08.35-.45.47-.76.39-14.23-58.63-87.81-82.29-132.56-40.95-19.79,17.58-29.13,44.85-25.86,70.94,3.59,40.56,36.16,84.87,20.97,127.56h0ZM110.12,272.08c-.06,22.86-9.07,49.07-29.19,61.4-1.44.75-2.88,1.36-4.5,1.52-1.51.22-6.06-.73-5.23-2.82,34.12-46.27-20.05-106.23-13.8-157.41h0c4.99-56.95,77.31-84.39,118.71-45.16,0,.05,0,.11,0,.16,0,.05,0,.07-.02.09-.05.19-.2.31-.36.37-15.61-4.55-33.42-.37-44.83,11.4-30.27,26.8-26.26,81.57-20.77,130.45h0ZM305.68,215.03c-20.98,82.33-115.24,130.52-194.19,98.87,17.01-38.99.12-72.1,4.34-112.32.74-5.37,1.23-11.36,3.02-16.2.25-.11.54-.05.7.17.45,1.41.75,2.87,1.24,4.3,11.48,40.46,56.7,66.16,97.29,54.75,31.91-7.91,56.93-37.03,59.78-69.81,5.68-48.74-37.25-97.33-21.67-145.74,6-12.55,7.18,1.73,8.8,7.22,1.14,3.99,2.8,11.03,4.01,15.12,5.03,20.68,16.75,38.64,25.65,57.72,15.15,32.72,21.08,71.2,11.03,105.92h0Z"/>
-            </svg>
-          </div>
+        {/* Logo with inertia */}
+        <div className="logo-breathe">
+          <InertiaLogo mouse={mouse} phase={phase} isWow={isWow} />
         </div>
 
-        {/* Idle text — absolutely positioned below logo, fades out */}
+        {/* Idle text */}
         <div className="idle-text" style={{ opacity: isAlive ? 0 : 1, height: isAlive ? 0 : "auto", overflow: "hidden", transition: "opacity 1.2s ease" }}>
           {t.idle}
         </div>
 
-        {/* Headline — rendered once, never unmounted */}
+        {/* Headline */}
         <div
           key={lang}
           style={{
@@ -376,10 +471,16 @@ export default function Home() {
               {t.reel}
             </MagneticButton>
             <MagneticButton
-              href="mailto:hola@pulpo.tv"
-              style={{ fontSize: 13, padding: "12px 28px", borderRadius: 100, border: "1px solid rgba(23,28,40,0.2)", color: "#171c28", textDecoration: "none", display: "inline-block" }}
+              glow
+              onClick={handleCopy}
+              style={{
+                fontSize: 13, padding: "12px 28px", borderRadius: 100,
+                border: "1px solid rgba(15,158,96,0.4)", color: "#0f9e60",
+                background: "none", position: "relative",
+              }}
             >
-              {t.contact}
+              {copied ? "✓ Copied!" : t.cta}
+              {copied && <span className="copy-feedback">hola@pulpo.tv</span>}
             </MagneticButton>
           </div>
         )}
